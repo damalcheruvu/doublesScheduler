@@ -746,7 +746,7 @@ const BadmintonScheduler = () => {
                   fairnessStats.partnerships &&
                   fairnessStats.oppositions && (
                     <div className="space-y-4">
-                      {/* Simple Summary - Just Partners and Opponents */}
+                      {/* Summary Card */}
                       <div className="rounded-lg border-2 border-green-300 bg-gradient-to-br from-green-50 to-emerald-50 p-5">
                         <h4 className="mb-4 text-center text-xl font-bold text-green-800 sm:text-lg">
                           ✨ Schedule Quality: Optimised
@@ -790,6 +790,66 @@ const BadmintonScheduler = () => {
                           </div>
                         </div>
 
+                        {/* Consolidated Opposition Breakdown - Plain English */}
+                        {(() => {
+                          // Calculate how many pairs faced each other 1×, 2×, 3× etc.
+                          const allPairs =
+                            fairnessStats.oppositions.allPairs || [];
+                          const counts = {};
+                          allPairs.forEach(pair => {
+                            counts[pair.count] = (counts[pair.count] || 0) + 1;
+                          });
+
+                          // Build readable breakdown parts
+                          const parts = [];
+                          const sortedKeys = Object.keys(counts)
+                            .map(Number)
+                            .sort((a, b) => a - b);
+
+                          for (const times of sortedKeys) {
+                            const numPairs = counts[times];
+                            const timesWord =
+                              times === 1
+                                ? 'once'
+                                : times === 2
+                                  ? 'twice'
+                                  : `${times} times`;
+                            parts.push({ numPairs, timesWord, times });
+                          }
+
+                          if (parts.length === 0) return null;
+
+                          return (
+                            <div className="mt-4 rounded-lg bg-white p-3 shadow-sm">
+                              <div className="mb-2 text-center text-sm font-semibold text-gray-700">
+                                Opponent Matchups
+                              </div>
+                              <div className="text-center text-sm text-gray-600">
+                                {parts.map((part, idx) => (
+                                  <span key={part.times}>
+                                    <span
+                                      className={`font-semibold ${
+                                        part.times === 1
+                                          ? 'text-green-600'
+                                          : part.times === 2
+                                            ? 'text-yellow-600'
+                                            : 'text-orange-600'
+                                      }`}
+                                    >
+                                      {part.numPairs} pairs
+                                    </span>
+                                    {' met '}
+                                    <span className="font-medium">
+                                      {part.timesWord}
+                                    </span>
+                                    {idx < parts.length - 1 ? ' • ' : ''}
+                                  </span>
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
                         {/* Simple Explanation */}
                         <div className="mt-4 rounded-lg bg-green-100 p-3 text-center text-sm text-green-800">
                           {fairnessStats.partnerships.repeated === 0 ? (
@@ -809,79 +869,6 @@ const BadmintonScheduler = () => {
                           </span>
                         </div>
                       </div>
-
-                      {/* Collapsible Details - Top 5 Partners and Opponents */}
-                      <details className="rounded-lg border border-gray-200 bg-white">
-                        <summary className="cursor-pointer p-3 text-base font-medium text-gray-700 hover:bg-gray-50 sm:text-sm">
-                          📊 Show most frequent pairings
-                        </summary>
-                        <div className="space-y-4 border-t border-gray-200 p-4">
-                          {/* Top Partners */}
-                          <div>
-                            <h5 className="mb-2 text-sm font-bold text-blue-800">
-                              🤝 Top 5 Partner Pairs
-                            </h5>
-                            {fairnessStats.partnerships.repeatedPairs.length ===
-                            0 ? (
-                              <div className="rounded bg-green-50 p-2 text-sm text-green-600">
-                                ✅ No repeated partners — everyone partnered
-                                with different people each game!
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                {fairnessStats.partnerships.repeatedPairs
-                                  .sort((a, b) => b.count - a.count)
-                                  .slice(0, 5)
-                                  .map((pair, idx) => (
-                                    <div
-                                      key={idx}
-                                      className="flex justify-between rounded bg-blue-50 p-2 text-sm"
-                                    >
-                                      <span className="font-medium">
-                                        {pair.players.replace('-', ' & ')}
-                                      </span>
-                                      <span className="text-blue-600">
-                                        {pair.count}× together
-                                      </span>
-                                    </div>
-                                  ))}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Top Opponents */}
-                          <div>
-                            <h5 className="mb-2 text-sm font-bold text-orange-800">
-                              ⚔️ Top 5 Opponent Pairs
-                            </h5>
-                            {fairnessStats.oppositions.repeatedPairs.length ===
-                            0 ? (
-                              <div className="rounded bg-green-50 p-2 text-sm text-green-600">
-                                ✅ No repeated opponents — amazing variety!
-                              </div>
-                            ) : (
-                              <div className="space-y-1">
-                                {fairnessStats.oppositions.repeatedPairs
-                                  .sort((a, b) => b.count - a.count)
-                                  .slice(0, 5)
-                                  .map((pair, idx) => (
-                                    <div
-                                      key={idx}
-                                      className="flex justify-between rounded bg-orange-50 p-2 text-sm"
-                                    >
-                                      <span className="font-medium">
-                                        {pair.players.replace('-', ' vs ')}
-                                      </span>
-                                      <span className="text-orange-600">
-                                        {pair.count}× faced
-                                      </span>
-                                    </div>
-                                  ))}
-                              </div>
-                            )}
-                          </div>
-                        </div>
-                      </details>
                     </div>
                   )}
               </div>

@@ -649,6 +649,7 @@ export class BadmintonManager {
         maxRepeats: 0,
         distribution: new Map(),
         repeatedPairs: [],
+        allPairs: [],
       },
       courtAssignments: {
         players: this.playerStats.size,
@@ -721,6 +722,13 @@ export class BadmintonManager {
 
       for (const [key, count] of oppositionPairs.entries()) {
         const [a, b] = key.split('|');
+
+        // Add to allPairs for consolidated breakdown
+        stats.oppositions.allPairs.push({
+          players: `${a}-${b}`,
+          count,
+        });
+
         if (count > 1) {
           stats.oppositions.repeated++;
           stats.oppositions.repeatedPairs.push({
