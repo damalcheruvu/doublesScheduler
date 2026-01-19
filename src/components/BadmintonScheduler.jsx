@@ -747,11 +747,7 @@ const BadmintonScheduler = () => {
                   fairnessStats.oppositions && (
                     <div className="space-y-4">
                       {/* Summary Card */}
-                      <div className="rounded-lg border-2 border-green-300 bg-gradient-to-br from-green-50 to-emerald-50 p-5">
-                        <h4 className="mb-4 text-center text-xl font-bold text-green-800 sm:text-lg">
-                          ✨ Schedule Quality: Optimised
-                        </h4>
-
+                      <div className="rounded-lg border-2 border-gray-200 bg-gradient-to-br from-gray-50 to-slate-50 p-5">
                         {/* 2 Key Metrics */}
                         <div className="grid grid-cols-2 gap-4 sm:gap-3">
                           {/* Partners */}
