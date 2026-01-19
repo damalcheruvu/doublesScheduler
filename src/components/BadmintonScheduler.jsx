@@ -739,7 +739,7 @@ const BadmintonScheduler = () => {
             {activeTab === 'statistics' && (
               <div>
                 <h3 className="mb-3 text-lg font-bold text-gray-900 sm:text-base sm:font-semibold">
-                  Tournament Statistics
+                  Pairing Balance
                 </h3>
 
                 {fairnessStats &&
