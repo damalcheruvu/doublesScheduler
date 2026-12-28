@@ -15,7 +15,7 @@ const schedule = [
 describe('WhatsApp sharing', () => {
   it('formats rounds for a phone', () => {
     expect(formatForWhatsApp(schedule)).toBe(
-      '*Round 1*\nResting: Tarun\nCourt 1: Appa, Koti vs Madhu, Phani\n\n' +
+      '*Round 1*\n_Resting: Tarun_\nCourt 1: Appa, Koti vs Madhu, Phani\n\n' +
         '*Round 2*\nCourt 1: Appa, Phani vs Koti, Madhu'
     );
   });
