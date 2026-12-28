@@ -1,10 +1,11 @@
 export const MIN_PLAYERS = 4;
 export const MAX_PLAYERS = 25;
 
+// Lists pasted from a message often leave commas around names
 export const parseNames = text =>
   text
     .split('\n')
-    .map(name => name.trim())
+    .map(name => name.replace(/^[\s,]+|[\s,]+$/g, ''))
     .filter(Boolean);
 
 export const nameKey = name => name.toLowerCase();

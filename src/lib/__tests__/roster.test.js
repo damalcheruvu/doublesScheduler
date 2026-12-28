@@ -11,6 +11,14 @@ describe('roster', () => {
     expect(parseNames(' Appa \n\nKoti\n')).toEqual(['Appa', 'Koti']);
   });
 
+  it('drops commas around names but keeps the name itself', () => {
+    expect(parseNames('Asha,\n, Ben ,\n,\nRavi G')).toEqual([
+      'Asha',
+      'Ben',
+      'Ravi G',
+    ]);
+  });
+
   it('unticks and re-ticks a player, whatever the case', () => {
     const absent = toggleAbsent([], 'Koti');
     expect(getPresentNames(['Appa', 'KOTI', 'New'], absent)).toEqual([

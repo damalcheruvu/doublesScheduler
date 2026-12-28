@@ -53,7 +53,7 @@ const BadmintonScheduler = () => {
   const [activeTab, setActiveTab] = useState('games');
   // 'folded' (one-line summary), 'here' (attendance) or 'edit' (club list)
   const [playersView, setPlayersView] = useState(
-    saved.players.trim() ? 'folded' : 'edit'
+    saved.players.trim() ? 'here' : 'edit'
   );
 
   const [copyMessage, setCopyMessage] = useState('');
