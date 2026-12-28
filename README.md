@@ -47,9 +47,12 @@ src/
 │   └── ui/                        # Toast, ConfirmDialog
 ├── lib/
 │   ├── scheduler.js               # Core algorithm
-│   ├── players.js                 # Player utilities
+│   ├── players.js                 # Duplicate name check
+│   ├── roster.js                  # Club list and attendance
+│   ├── share.js                   # WhatsApp message
+│   ├── storage.js                 # Saves state on the device
 │   └── __tests__/                 # Unit tests
-└── utils/                         # Helpers, validation
+└── main.jsx                       # Entry point
 ```
 
 ## Algorithm

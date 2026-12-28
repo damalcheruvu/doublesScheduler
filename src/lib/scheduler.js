@@ -607,199 +607,53 @@ export class BadmintonManager {
 
   generateSchedule() {
     let output = '';
-    let gamesOutput = '';
 
     for (let roundNum = 1; roundNum <= this.maxRounds; roundNum++) {
       const [restingPlayers, courtAssignments] = this.generateRound(roundNum);
 
-      const roundHeader = `Round ${roundNum}`;
-      output += `${roundHeader}\n`;
-      gamesOutput += `${roundHeader}\n`;
-
-      const restingPlayersStr = `Resting Players: ${Array.from(restingPlayers).sort().join(', ')}`;
-      output += `${restingPlayersStr}\n`;
-      gamesOutput += `${restingPlayersStr}\n`;
+      output += `Round ${roundNum}\n`;
+      output += `Resting Players: ${Array.from(restingPlayers).sort().join(', ')}\n`;
 
       for (const [court, team1, team2] of courtAssignments) {
-        const gameStr = `Court ${court}: ${Array.from(team1).sort().join(', ')} vs ${Array.from(team2).sort().join(', ')}\n`;
-        output += gameStr;
-        gamesOutput += gameStr;
+        output += `Court ${court}: ${Array.from(team1).sort().join(', ')} vs ${Array.from(team2).sort().join(', ')}\n`;
       }
 
       output += '-'.repeat(50) + '\n';
-      gamesOutput += '-'.repeat(50) + '\n';
     }
 
-    this.gamesOnlySchedule = gamesOutput.trim();
-    return output;
+    this.gamesOnlySchedule = output.trim();
+    return this.gamesOnlySchedule;
+  }
+
+  // Counts how often each pair met, listing every pair once
+  countPairs(statsKey) {
+    const pairs = [];
+    for (const player of this.players) {
+      for (const [other, count] of this.playerStats.get(player)[statsKey]) {
+        if (player < other)
+          pairs.push({ players: `${player}-${other}`, count });
+      }
+    }
+    return pairs;
   }
 
   calculateFairnessStats() {
-    const stats = {
+    const partnerPairs = this.countPairs('partnershipsCount');
+    const opponentPairs = this.countPairs('oppositionsCount');
+
+    return {
       partnerships: {
-        total: 0,
-        repeated: 0,
-        maxRepeats: 0,
-        distribution: new Map(),
-        repeatedPairs: [],
+        repeated: partnerPairs.filter(pair => pair.count > 1).length,
       },
       oppositions: {
-        total: 0,
-        repeated: 0,
-        maxRepeats: 0,
-        distribution: new Map(),
-        repeatedPairs: [],
-        allPairs: [],
+        maxRepeats: Math.max(0, ...opponentPairs.map(pair => pair.count)),
+        allPairs: opponentPairs,
       },
-      courtAssignments: {
-        players: this.playerStats.size,
-        distribution: new Map(),
-        mostUsedCourt: { court: 1, count: 0 },
-        leastUsedCourt: { court: 1, count: Infinity },
-        allCourts: [],
-      },
-      playerStats: [],
+      playerStats: Array.from(this.players, player => ({
+        player,
+        gamesPlayed: this.playerStats.get(player).gamesPlayed,
+        restCount: this.playerStats.get(player).restCount,
+      })),
     };
-
-    try {
-      // PARTNERSHIPS: count each pair once using a canonical key
-      const partnershipPairs = new Map(); // key -> count
-
-      for (const player of this.players) {
-        const partnerships =
-          this.playerStats.get(player)?.partnershipsCount || new Map();
-        for (const [partner, count] of partnerships.entries()) {
-          const a = player < partner ? player : partner;
-          const b = player < partner ? partner : player;
-          const key = `${a}|${b}`;
-
-          const existing = partnershipPairs.get(key) || 0;
-          // counts on both players should be identical; but we guard with max
-          partnershipPairs.set(key, Math.max(existing, count));
-        }
-      }
-
-      for (const [key, count] of partnershipPairs.entries()) {
-        const [a, b] = key.split('|');
-        if (count > 1) {
-          stats.partnerships.repeated++;
-          stats.partnerships.repeatedPairs.push({
-            players: `${a}-${b}`,
-            count,
-          });
-        }
-        stats.partnerships.maxRepeats = Math.max(
-          stats.partnerships.maxRepeats,
-          count
-        );
-
-        if (!stats.partnerships.distribution.has(count)) {
-          stats.partnerships.distribution.set(count, 0);
-        }
-        stats.partnerships.distribution.set(
-          count,
-          stats.partnerships.distribution.get(count) + 1
-        );
-      }
-
-      stats.partnerships.total = partnershipPairs.size;
-
-      // OPPOSITIONS: same idea, unique pairs via canonical key
-      const oppositionPairs = new Map();
-
-      for (const player of this.players) {
-        const oppositions =
-          this.playerStats.get(player)?.oppositionsCount || new Map();
-        for (const [opponent, count] of oppositions.entries()) {
-          const a = player < opponent ? player : opponent;
-          const b = player < opponent ? opponent : player;
-          const key = `${a}|${b}`;
-
-          const existing = oppositionPairs.get(key) || 0;
-          oppositionPairs.set(key, Math.max(existing, count));
-        }
-      }
-
-      for (const [key, count] of oppositionPairs.entries()) {
-        const [a, b] = key.split('|');
-
-        // Add to allPairs for consolidated breakdown
-        stats.oppositions.allPairs.push({
-          players: `${a}-${b}`,
-          count,
-        });
-
-        if (count > 1) {
-          stats.oppositions.repeated++;
-          stats.oppositions.repeatedPairs.push({
-            players: `${a}-${b}`,
-            count,
-          });
-        }
-        stats.oppositions.maxRepeats = Math.max(
-          stats.oppositions.maxRepeats,
-          count
-        );
-
-        if (!stats.oppositions.distribution.has(count)) {
-          stats.oppositions.distribution.set(count, 0);
-        }
-        stats.oppositions.distribution.set(
-          count,
-          stats.oppositions.distribution.get(count) + 1
-        );
-      }
-
-      stats.oppositions.total = oppositionPairs.size;
-
-      const courtTotals = new Map();
-      for (const player of this.players) {
-        const courts =
-          this.playerStats.get(player)?.courtAssignments || new Map();
-        for (const [court, count] of courts.entries()) {
-          courtTotals.set(court, (courtTotals.get(court) || 0) + count);
-        }
-      }
-
-      const courtGameCounts = new Map();
-      for (const [court, playerAssignments] of courtTotals.entries()) {
-        courtGameCounts.set(court, Math.round(playerAssignments / 4));
-      }
-
-      if (courtGameCounts.size > 0) {
-        stats.courtAssignments.allCourts = Array.from(courtGameCounts.entries())
-          .map(([court, count]) => ({ court, count }))
-          .sort((a, b) => a.court - b.court);
-
-        for (const [court, gameCount] of courtGameCounts.entries()) {
-          if (gameCount > stats.courtAssignments.mostUsedCourt.count) {
-            stats.courtAssignments.mostUsedCourt = { court, count: gameCount };
-          }
-          if (gameCount < stats.courtAssignments.leastUsedCourt.count) {
-            stats.courtAssignments.leastUsedCourt = { court, count: gameCount };
-          }
-        }
-      } else {
-        stats.courtAssignments.leastUsedCourt = { court: 1, count: 0 };
-        stats.courtAssignments.allCourts = [];
-      }
-
-      for (const player of this.players) {
-        const playerStats = this.playerStats.get(player);
-        stats.playerStats.push({
-          player,
-          gamesPlayed: playerStats?.gamesPlayed || 0,
-          restCount: playerStats?.restCount || 0,
-          uniquePartners: playerStats?.partnershipsCount.size || 0,
-          uniqueOpponents: playerStats?.oppositionsCount.size || 0,
-          uniqueCourts: playerStats?.courtAssignments.size || 0,
-        });
-      }
-    } catch (error) {
-      console.error('Error calculating fairness stats:', error);
-      return stats;
-    }
-
-    return stats;
   }
 }
