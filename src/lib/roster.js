@@ -24,5 +24,8 @@ export const toggleAbsent = (absent, name) => {
 };
 
 // Courts only run with four players, so spare players rest even if a court is free
+export const countCourtsUsed = (playerCount, maxCourts) =>
+  Math.min(Math.floor(playerCount / 4), maxCourts);
+
 export const countResting = (playerCount, maxCourts) =>
-  playerCount - Math.min(Math.floor(playerCount / 4), maxCourts) * 4;
+  playerCount - countCourtsUsed(playerCount, maxCourts) * 4;

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
+  countCourtsUsed,
   countResting,
   getPresentNames,
   parseNames,
@@ -36,5 +37,14 @@ describe('roster', () => {
     [25, 6, 1],
   ])('%i players on %i courts leaves %i resting', (n, courts, resting) => {
     expect(countResting(n, courts)).toBe(resting);
+  });
+
+  it.each([
+    [3, 4, 0],
+    [10, 4, 2],
+    [16, 4, 4],
+    [25, 4, 4],
+  ])('%i players on %i courts uses %i courts', (n, courts, used) => {
+    expect(countCourtsUsed(n, courts)).toBe(used);
   });
 });

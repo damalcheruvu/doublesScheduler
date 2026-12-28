@@ -7,6 +7,7 @@ import { findDuplicates } from '../lib/players';
 import {
   MAX_PLAYERS,
   MIN_PLAYERS,
+  countCourtsUsed,
   countResting,
   getPresentNames,
   nameKey,
@@ -80,6 +81,8 @@ const BadmintonScheduler = () => {
     maxRounds,
   ]);
   const isOutOfDate = Boolean(result) && result.inputKey !== inputKey;
+  const courtsUsed = countCourtsUsed(presentNames.length, maxCourts);
+  const problem = error || validationError;
 
   useEffect(() => {
     saveState({ players, absent, maxCourts, maxRounds, result });
@@ -394,12 +397,12 @@ const BadmintonScheduler = () => {
     setToast({ message: 'Players cleared', type: 'success' });
   }, []);
 
-  // Save players, overwriting a chosen file when supported (File System Access API), otherwise download
+  // Back up players, overwriting a chosen file when supported (File System Access API), otherwise download
   const [fileHandle, setFileHandle] = useState(null);
   const savePlayers = useCallback(async () => {
     const text = players.trim();
     if (!text) {
-      setToast({ message: 'No players to save', type: 'error' });
+      setToast({ message: 'No players to back up', type: 'error' });
       return;
     }
     // Progressive enhancement: try File System Access API (Chromium/Edge)
@@ -470,7 +473,7 @@ const BadmintonScheduler = () => {
     }
   }, [players, fileHandle]);
 
-  // Import players functionality - Mobile compatible
+  // Restore players from a backup - Mobile compatible
   const importPlayers = useCallback(event => {
     const file = event.target.files[0];
     if (file) {
@@ -495,10 +498,10 @@ const BadmintonScheduler = () => {
             setPlayers(content);
             setError('');
             setPlayersView('here');
-            // A later Save must not overwrite the previously saved file
+            // A later backup must not overwrite the previously saved file
             setFileHandle(null);
             setToast({
-              message: 'Players imported successfully',
+              message: 'List restored',
               type: 'success',
             });
           } else {
@@ -513,7 +516,7 @@ const BadmintonScheduler = () => {
         reader.readAsText(file);
       } catch (error) {
         setToast({
-          message: 'Import failed: ' + error.message,
+          message: 'Restore failed: ' + error.message,
           type: 'error',
         });
         event.target.value = '';
@@ -579,10 +582,10 @@ const BadmintonScheduler = () => {
                 onClick={savePlayers}
                 className="rounded-lg border-2 border-blue-200 bg-blue-50 px-3 py-2 text-base font-bold text-blue-700 shadow-sm hover:border-blue-300 hover:bg-blue-100"
               >
-                Save
+                Back up list
               </button>
               <label className="cursor-pointer rounded-lg border-2 border-green-200 bg-green-50 px-3 py-2 text-base font-bold text-green-700 shadow-sm hover:border-green-300 hover:bg-green-100">
-                Import
+                Restore list
                 <input
                   id="file-import"
                   type="file"
@@ -594,22 +597,20 @@ const BadmintonScheduler = () => {
               </label>
             </div>
             <textarea
-              rows={18}
+              // Grows with the list, up to a point, so Generate stays close by
+              rows={Math.min(Math.max(players.split('\n').length + 1, 4), 10)}
               aria-label="Club players, one per line"
               className="w-full resize-none rounded border border-gray-300 px-4 py-4 text-xl leading-snug sm:px-3 sm:py-3 sm:text-sm"
               value={players}
               onChange={handlePlayersChange}
               placeholder="Enter player names, one per line..."
               style={{
-                minHeight: '380px',
                 fontSize: '24px',
                 lineHeight: '1.3',
               }}
             />
             <p className="mt-1 text-base text-gray-600 sm:text-sm">
-              💡 Your list and schedule are remembered on this device. Use{' '}
-              <strong>Save</strong> and <strong>Import</strong> for a backup or
-              to move the list to another phone.
+              💡 Edits save automatically on this device.
             </p>
           </>
         ) : clubNames.length === 0 ? (
@@ -710,33 +711,32 @@ const BadmintonScheduler = () => {
         </div>
       </div>
 
-      {/* Error Display */}
-      {(error || validationError) && (
-        <div className="mt-2 rounded border border-red-200 bg-red-50 p-2">
-          <div className="text-lg text-red-700 sm:text-base">
-            <pre className="whitespace-pre-wrap">
-              {error || validationError}
-            </pre>
+      {/* On phones, stays at the bottom of the screen until scrolled past */}
+      <div className="sticky bottom-2 z-10 mt-4 sm:static sm:mt-6">
+        {problem && (
+          <div className="mb-2 rounded border border-red-200 bg-red-50 p-2">
+            <div className="text-lg text-red-700 sm:text-base">
+              <pre className="whitespace-pre-wrap">{problem}</pre>
+            </div>
           </div>
-        </div>
-      )}
-
-      {/* Large Generate Button */}
-      <button
-        type="button"
-        onClick={generateSchedule}
-        disabled={isGenerating || validationError.length > 0}
-        className="mt-6 flex w-full items-center justify-center space-x-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 text-lg font-bold text-white shadow-lg disabled:from-gray-400 disabled:to-gray-500 sm:py-4 sm:text-base"
-      >
-        {isGenerating ? (
-          <>
-            <div className="h-5 w-5 animate-spin rounded-full border-b-2 border-white"></div>
-            <span className="text-lg sm:text-base">Generating...</span>
-          </>
-        ) : (
-          <span className="text-lg">⚡ Generate Schedule</span>
         )}
-      </button>
+
+        <button
+          type="button"
+          onClick={generateSchedule}
+          disabled={isGenerating || validationError.length > 0}
+          className="flex w-full items-center justify-center space-x-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 text-lg font-bold text-white shadow-lg disabled:from-gray-400 disabled:to-gray-500 sm:py-4 sm:text-base"
+        >
+          {isGenerating ? (
+            <>
+              <div className="h-5 w-5 animate-spin rounded-full border-b-2 border-white"></div>
+              <span className="text-lg sm:text-base">Generating...</span>
+            </>
+          ) : (
+            <span className="text-lg">⚡ Generate Schedule</span>
+          )}
+        </button>
+      </div>
 
       {/* Compact Schedule Display */}
       {gamesOnly && (
@@ -769,22 +769,45 @@ const BadmintonScheduler = () => {
 
           <div className="p-2 sm:p-3">
             {isOutOfDate && (
-              <p className="mb-3 rounded border border-yellow-300 bg-yellow-50 p-2 text-base text-yellow-800">
-                Players, courts or rounds have changed since this schedule was
-                made. Generate again to update it.
-              </p>
+              <div className="mb-3 rounded border border-yellow-300 bg-yellow-50 p-2 text-base text-yellow-800">
+                <div className="flex items-center justify-between gap-2">
+                  <span role="status" className="font-semibold">
+                    Schedule out of date
+                  </span>
+                  <button
+                    type="button"
+                    onClick={generateSchedule}
+                    disabled={isGenerating || validationError.length > 0}
+                    className="rounded-lg bg-blue-600 px-4 py-2 font-bold text-white shadow-sm hover:bg-blue-700 disabled:bg-gray-400"
+                  >
+                    {isGenerating ? 'Generating...' : 'Regenerate'}
+                  </button>
+                </div>
+                {problem && (
+                  <p className="mt-2 whitespace-pre-wrap text-red-700">
+                    {problem}
+                  </p>
+                )}
+              </div>
             )}
             {activeTab === 'games' && gamesOnly && (
               <div>
                 <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xl font-bold text-gray-900 sm:text-lg sm:font-semibold">
                     Tournament Schedule
+                    {!isOutOfDate && courtsUsed < maxCourts && (
+                      <span className="block text-base font-medium text-gray-600">
+                        {courtsUsed} of {maxCourts} courts used (
+                        {presentNames.length} players)
+                      </span>
+                    )}
                   </h3>
                   <div className="mb-4 flex flex-wrap gap-3">
                     <div className="relative">
                       <button
                         onClick={handleCopyToClipboard}
-                        className="flex items-center space-x-2 rounded-lg border-2 border-gray-300 bg-gray-50 px-5 py-3 text-lg font-bold text-gray-700 shadow-sm hover:border-gray-400 hover:bg-gray-100 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
+                        disabled={isOutOfDate}
+                        className="flex items-center space-x-2 rounded-lg border-2 border-gray-300 bg-gray-50 px-5 py-3 text-lg font-bold text-gray-700 shadow-sm hover:border-gray-400 hover:bg-gray-100 disabled:pointer-events-none disabled:opacity-40 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
                       >
                         <span>📋</span>
                         <span>Copy</span>
@@ -796,19 +819,23 @@ const BadmintonScheduler = () => {
                       )}
                     </div>
                     <a
-                      href={whatsAppUrl(gamesOnly)}
+                      // A link without an href can't be opened or focused
+                      href={isOutOfDate ? undefined : whatsAppUrl(gamesOnly)}
+                      role="link"
+                      aria-disabled={isOutOfDate}
                       aria-label="Share on WhatsApp"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex items-center rounded-lg border-2 border-green-700 bg-green-700 px-5 py-3 text-lg font-bold text-white shadow-sm hover:bg-green-800 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
+                      className="flex items-center rounded-lg border-2 border-green-700 bg-green-700 px-5 py-3 text-lg font-bold text-white shadow-sm hover:bg-green-800 aria-disabled:pointer-events-none aria-disabled:opacity-40 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
                     >
                       <WhatsAppIcon className="h-7 w-7 sm:h-5 sm:w-5" />
                       <span className="hidden sm:inline">WhatsApp</span>
                     </a>
                     <button
                       onClick={printGamesOnly}
+                      disabled={isOutOfDate}
                       aria-label="Print"
-                      className="flex items-center rounded-lg border-2 border-blue-300 bg-blue-600 px-5 py-3 text-lg font-bold text-white shadow-sm hover:border-blue-400 hover:bg-blue-700 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
+                      className="flex items-center rounded-lg border-2 border-blue-300 bg-blue-600 px-5 py-3 text-lg font-bold text-white shadow-sm hover:border-blue-400 hover:bg-blue-700 disabled:pointer-events-none disabled:opacity-40 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
                     >
                       <span>🖨️</span>
                       <span className="hidden sm:inline">Print</span>

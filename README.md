@@ -10,7 +10,7 @@ Web app for generating fair badminton tournament schedules. Optimized for 18-21 
 - Fair opposition distribution (max 2× repeats)
 - Balanced rest periods and court assignments
 - Mobile-optimized interface
-- Save/import player lists
+- Back up and restore player lists
 - Print-ready schedule output
 
 ## Quick Start
@@ -78,7 +78,7 @@ Each round evaluates 300+ player combinations to find the optimal assignment.
 4. View games tab for schedule
 5. Check statistics tab for fairness metrics
 
-**Save/Import:** Click Save to download `player_list.txt`, Import to reload it later.
+**Backup:** Click "Back up list" to save `player_list.txt`, "Restore list" to load it later.
 
 ## Browser Support
 
