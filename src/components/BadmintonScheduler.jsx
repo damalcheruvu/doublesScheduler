@@ -51,8 +51,9 @@ const BadmintonScheduler = () => {
   const [error, setError] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('games');
+  // 'folded' (one-line summary), 'here' (attendance) or 'edit' (club list)
   const [playersView, setPlayersView] = useState(
-    saved.players.trim() ? 'here' : 'edit'
+    saved.players.trim() ? 'folded' : 'edit'
   );
 
   const [copyMessage, setCopyMessage] = useState('');
@@ -76,6 +77,7 @@ const BadmintonScheduler = () => {
     maxCourts,
     maxRounds,
   ]);
+  const isPlayersOpen = playersView !== 'folded';
   const isOutOfDate = Boolean(result) && result.inputKey !== inputKey;
 
   useEffect(() => {
@@ -360,6 +362,7 @@ const BadmintonScheduler = () => {
         inputKey,
       });
       setActiveTab('games');
+      setPlayersView('folded');
     } catch (error) {
       setError(`❌ ${error.message}`);
       setResult(null);
@@ -515,135 +518,167 @@ const BadmintonScheduler = () => {
   };
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-1 sm:p-4">
-      {/* Maximized Player Input Area */}
+      {/* Players: one line until opened */}
       <div className="rounded bg-white p-2 shadow-sm sm:p-3">
-        <div className="mb-2 flex items-center justify-between">
+        <div className="flex items-center justify-between gap-3">
           <h3 className="text-lg font-bold text-gray-900 sm:text-base sm:font-semibold">
-            👥 Players ({clubNames.length})
+            👥{' '}
+            {clubNames.length > 0 ? (
+              <>
+                {presentNames.length} of {clubNames.length} here
+                <span className="font-medium text-gray-600">
+                  {' · '}
+                  {countResting(presentNames.length, maxCourts)} resting
+                </span>
+              </>
+            ) : (
+              'Players'
+            )}
           </h3>
-          <div className="flex space-x-3">
+          {clubNames.length > 0 && (
             <button
-              onClick={clearPlayers}
-              className="rounded-lg border-2 border-red-200 bg-red-50 px-4 py-3 text-lg font-bold text-red-700 shadow-sm hover:border-red-300 hover:bg-red-100 sm:px-3 sm:py-2 sm:text-base"
-            >
-              Clear
-            </button>
-            <button
-              onClick={savePlayers}
-              className="rounded-lg border-2 border-blue-200 bg-blue-50 px-4 py-3 text-lg font-bold text-blue-700 shadow-sm hover:border-blue-300 hover:bg-blue-100 sm:px-3 sm:py-2 sm:text-base"
-            >
-              Save
-            </button>
-            <label className="cursor-pointer rounded-lg border-2 border-green-200 bg-green-50 px-4 py-3 text-lg font-bold text-green-700 shadow-sm hover:border-green-300 hover:bg-green-100 sm:px-3 sm:py-2 sm:text-base">
-              Import
-              <input
-                id="file-import"
-                type="file"
-                accept=".txt,text/plain,*"
-                onChange={importPlayers}
-                className="hidden"
-                multiple={false}
-              />
-            </label>
-          </div>
-        </div>
-
-        <div className="mb-2 flex border-b border-gray-200">
-          {[
-            ['here', "✅ Who's here"],
-            ['edit', '✏️ Edit list'],
-          ].map(([view, label]) => (
-            <button
-              key={view}
               type="button"
-              aria-pressed={playersView === view}
-              onClick={() => setPlayersView(view)}
-              className={`flex-1 px-2 py-2 text-lg font-medium sm:text-base ${
-                playersView === view
-                  ? 'border-b-2 border-blue-500 text-blue-600'
-                  : 'text-gray-500'
-              }`}
+              aria-expanded={isPlayersOpen}
+              onClick={() => setPlayersView(isPlayersOpen ? 'folded' : 'here')}
+              className="shrink-0 rounded-lg border-2 border-blue-200 bg-blue-50 px-4 py-2 text-base font-bold text-blue-700 hover:border-blue-300 hover:bg-blue-100"
             >
-              {label}
+              {isPlayersOpen ? 'Done' : 'Change'}
             </button>
-          ))}
+          )}
         </div>
 
-        {playersView === 'edit' ? (
-          <textarea
-            rows={18}
-            aria-label="Club players, one per line"
-            className="w-full resize-none rounded border border-gray-300 px-4 py-4 text-xl leading-snug sm:px-3 sm:py-3 sm:text-sm"
-            value={players}
-            onChange={handlePlayersChange}
-            placeholder="Enter player names, one per line..."
-            style={{ minHeight: '380px', fontSize: '24px', lineHeight: '1.3' }}
-          />
-        ) : clubNames.length === 0 ? (
-          <p className="py-8 text-center text-lg text-gray-500 sm:text-base">
-            Add your club's players in Edit list first.
-          </p>
-        ) : (
+        {isPlayersOpen && (
           <>
-            <div className="mb-2 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setAbsent([])}
-                className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Tick all
-              </button>
-              <button
-                type="button"
-                onClick={() => setAbsent(clubNames.map(nameKey))}
-                className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
-              >
-                Untick all
-              </button>
+            <div className="mb-2 mt-2 flex border-b border-gray-200">
+              {[
+                ['here', "✅ Who's here"],
+                ['edit', '✏️ Edit list'],
+              ].map(([view, label]) => (
+                <button
+                  key={view}
+                  type="button"
+                  aria-pressed={playersView === view}
+                  onClick={() => setPlayersView(view)}
+                  className={`flex-1 px-2 py-2 text-lg font-medium sm:text-base ${
+                    playersView === view
+                      ? 'border-b-2 border-blue-500 text-blue-600'
+                      : 'text-gray-500'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              {clubNames.map((name, index) => {
-                const isHere = !absent.includes(nameKey(name));
-                return (
-                  <label
-                    key={`${index}-${name}`}
-                    className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-3 text-lg font-semibold sm:py-2 sm:text-base ${
-                      isHere
-                        ? 'border-blue-300 bg-blue-50 text-gray-900'
-                        : 'border-gray-200 bg-white text-gray-500'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="h-5 w-5 shrink-0"
-                      checked={isHere}
-                      onChange={() =>
-                        setAbsent(prev => toggleAbsent(prev, name))
-                      }
-                    />
-                    <span className="min-w-0 break-words">{name}</span>
-                  </label>
-                );
-              })}
-            </div>
-          </>
-        )}
 
-        {clubNames.length > 0 && (
-          <div className="mt-2 flex justify-between text-lg font-bold text-gray-700 sm:text-base sm:font-semibold sm:text-gray-500">
-            <span>
-              {presentNames.length} of {clubNames.length} here
-            </span>
-            <span>
-              {countResting(presentNames.length, maxCourts)} resting per round
-            </span>
-          </div>
+            {playersView === 'edit' ? (
+              <>
+                <div className="mb-2 flex justify-end space-x-3">
+                  <button
+                    onClick={clearPlayers}
+                    className="rounded-lg border-2 border-red-200 bg-red-50 px-3 py-2 text-base font-bold text-red-700 shadow-sm hover:border-red-300 hover:bg-red-100"
+                  >
+                    Clear
+                  </button>
+                  <button
+                    onClick={savePlayers}
+                    className="rounded-lg border-2 border-blue-200 bg-blue-50 px-3 py-2 text-base font-bold text-blue-700 shadow-sm hover:border-blue-300 hover:bg-blue-100"
+                  >
+                    Save
+                  </button>
+                  <label className="cursor-pointer rounded-lg border-2 border-green-200 bg-green-50 px-3 py-2 text-base font-bold text-green-700 shadow-sm hover:border-green-300 hover:bg-green-100">
+                    Import
+                    <input
+                      id="file-import"
+                      type="file"
+                      accept=".txt,text/plain,*"
+                      onChange={importPlayers}
+                      className="hidden"
+                      multiple={false}
+                    />
+                  </label>
+                </div>
+                <textarea
+                  rows={18}
+                  aria-label="Club players, one per line"
+                  className="w-full resize-none rounded border border-gray-300 px-4 py-4 text-xl leading-snug sm:px-3 sm:py-3 sm:text-sm"
+                  value={players}
+                  onChange={handlePlayersChange}
+                  placeholder="Enter player names, one per line..."
+                  style={{
+                    minHeight: '380px',
+                    fontSize: '24px',
+                    lineHeight: '1.3',
+                  }}
+                />
+                <p className="mt-1 text-base text-gray-600 sm:text-sm">
+                  💡 Your list and schedule are remembered on this device. Use{' '}
+                  <strong>Save</strong> and <strong>Import</strong> for a backup
+                  or to move the list to another phone.
+                </p>
+              </>
+            ) : clubNames.length === 0 ? (
+              <p className="py-8 text-center text-lg text-gray-500 sm:text-base">
+                Add your club's players in Edit list first.
+              </p>
+            ) : (
+              <>
+                <div className="mb-2 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setAbsent([])}
+                    className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    Tick all
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setAbsent(clubNames.map(nameKey))}
+                    className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
+                  >
+                    Untick all
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {clubNames.map((name, index) => {
+                    const isHere = !absent.includes(nameKey(name));
+                    return (
+                      <label
+                        key={`${index}-${name}`}
+                        className={`min-w-0 cursor-pointer select-none break-words rounded-full border-2 py-2 pl-2 pr-4 text-base font-semibold focus-within:ring-2 focus-within:ring-blue-500 ${
+                          isHere
+                            ? 'border-blue-600 bg-blue-600 text-white'
+                            : 'border-gray-300 bg-white text-gray-600'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={isHere}
+                          onChange={() =>
+                            setAbsent(prev => toggleAbsent(prev, name))
+                          }
+                        />
+                        {/* Keeps its space when hidden so names don't move as you tap */}
+                        <span
+                          aria-hidden="true"
+                          className={isHere ? '' : 'invisible'}
+                        >
+                          ✓{' '}
+                        </span>
+                        {name}
+                      </label>
+                    );
+                  })}
+                </div>
+              </>
+            )}
+          </>
         )}
       </div>
 
       {/* Ultra-Compact Settings */}
       <div className="mt-4 rounded-lg border-2 border-gray-200 bg-white p-3 shadow-lg sm:mt-5 sm:p-4">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
           <div className="flex space-x-4">
             <div>
               <label className="mb-2 block text-lg font-bold text-gray-800 sm:text-base sm:font-medium sm:text-gray-700">
@@ -676,18 +711,6 @@ const BadmintonScheduler = () => {
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 sm:max-w-sm">
-            <div className="flex items-start space-x-2">
-              <span className="text-lg sm:text-base">💡</span>
-              <div className="text-lg text-blue-800 sm:text-sm">
-                <p>
-                  Your list and schedule are remembered on this device. Use{' '}
-                  <strong>Save</strong> and <strong>Import</strong> for a backup
-                  or to move the list to another phone.
-                </p>
-              </div>
             </div>
           </div>
         </div>
