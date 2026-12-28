@@ -1,60 +1,86 @@
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import Toast from './ui/Toast';
 import ConfirmDialog from './ui/ConfirmDialog';
+import WhatsAppIcon from './ui/WhatsAppIcon';
 import { BadmintonManager } from '../lib/scheduler';
 import { findDuplicates } from '../lib/players';
+import {
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  countResting,
+  getPresentNames,
+  nameKey,
+  parseNames,
+  toggleAbsent,
+} from '../lib/roster';
+import { loadState, saveState } from '../lib/storage';
+import { whatsAppUrl } from '../lib/share';
 
-const defaultConfig = {
-  maxCourts: 4,
-  maxRounds: 10,
-  printStats: false,
-  // Note: Weights are managed internally by BadmintonManager's SCORING_CONFIG
-  // The scheduler uses adaptive weights that adjust based on player diversity
+const validatePlayers = names => {
+  const errors = [];
+
+  if (names.length < MIN_PLAYERS) {
+    errors.push(
+      `⚠️ Need at least ${MIN_PLAYERS} players here (currently ${names.length})`
+    );
+  }
+  if (names.length > MAX_PLAYERS) {
+    errors.push(
+      `⚠️ Maximum ${MAX_PLAYERS} players can play (currently ${names.length} ticked)`
+    );
+  }
+
+  const duplicates = findDuplicates(names.join('\n'));
+  if (duplicates.length > 0) {
+    const duplicateDetails = duplicates
+      .map(([, spellings]) => spellings.join(', '))
+      .join(', ');
+    errors.push(`🔄 Duplicate names: ${duplicateDetails}`);
+  }
+
+  return errors;
 };
 
 const BadmintonScheduler = () => {
-  const [players, setPlayers] = useState('');
-  const [maxCourts, setMaxCourts] = useState(defaultConfig.maxCourts);
-  const [maxRounds, setMaxRounds] = useState(defaultConfig.maxRounds);
-  const [schedule, setSchedule] = useState('');
+  const [saved] = useState(loadState);
+  const [players, setPlayers] = useState(saved.players); // full club list
+  const [absent, setAbsent] = useState(saved.absent);
+  const [maxCourts, setMaxCourts] = useState(saved.maxCourts);
+  const [maxRounds, setMaxRounds] = useState(saved.maxRounds);
+  const [result, setResult] = useState(saved.result);
   const [error, setError] = useState('');
-  const [gamesOnly, setGamesOnly] = useState('');
   const [isGenerating, setIsGenerating] = useState(false);
   const [activeTab, setActiveTab] = useState('games');
+  const [playersView, setPlayersView] = useState(
+    saved.players.trim() ? 'here' : 'edit'
+  );
 
-  const [fairnessStats, setFairnessStats] = useState(null);
   const [copyMessage, setCopyMessage] = useState('');
   const [toast, setToast] = useState({ message: '', type: 'info' });
   const [confirmClearOpen, setConfirmClearOpen] = useState(false);
 
-  // Enhanced player statistics
-  const playerStats = useMemo(() => {
-    const playerList = players
-      .split('\n')
-      .map(p => p.trim())
-      .filter(p => p);
-    const playerCount = playerList.length;
-    const playersPerCourt = 4;
-    const totalCourtSlots = maxCourts * maxRounds;
-    const totalPlayerSlots = totalCourtSlots * playersPerCourt;
-    const avgGamesPerPlayer =
-      playerCount > 0 ? Math.floor(totalPlayerSlots / playerCount) : 0;
-    const restingPerRound = Math.max(
-      0,
-      playerCount - maxCourts * playersPerCourt
-    );
+  const gamesOnly = result?.gamesOnly || '';
+  const fairnessStats = result?.fairnessStats || null;
 
-    return {
-      playerCount,
-      avgGamesPerPlayer,
-      restingPerRound,
-      totalGames: maxCourts * maxRounds,
-      courtUtilization:
-        playerCount >= maxCourts * 4
-          ? '100%'
-          : `${Math.round((playerCount / (maxCourts * 4)) * 100)}%`,
-    };
-  }, [players, maxCourts, maxRounds]);
+  const clubNames = useMemo(() => parseNames(players), [players]);
+  const presentNames = useMemo(
+    () => getPresentNames(clubNames, absent),
+    [clubNames, absent]
+  );
+  const validationError =
+    clubNames.length > 0 ? validatePlayers(presentNames).join('\n') : '';
+
+  // Identifies what a schedule was made from, to spot when it is out of date
+  const inputKey = JSON.stringify([
+    [...presentNames].sort(),
+    maxCourts,
+    maxRounds,
+  ]);
+  const isOutOfDate = Boolean(result) && result.inputKey !== inputKey;
+
+  useEffect(() => {
+    saveState({ players, absent, maxCourts, maxRounds, result });
+  }, [players, absent, maxCourts, maxRounds, result]);
 
   const printGamesOnly = () => {
     const printWindow = window.open('', '_blank');
@@ -310,72 +336,37 @@ const BadmintonScheduler = () => {
     }
   };
 
-  // findDuplicates moved to lib
-
-  // Enhanced player validation with better error messages
-  const validatePlayers = useCallback(playersText => {
-    const playerList = playersText
-      .split('\n')
-      .map(p => p.trim())
-      .filter(p => p);
-    const errors = [];
-
-    if (playerList.length < 4) {
-      errors.push(
-        `⚠️ Need at least 4 players (currently ${playerList.length})`
-      );
-    }
-
-    if (playerList.length > 25) {
-      errors.push(
-        `⚠️ Maximum 25 players supported (currently ${playerList.length})`
-      );
-    }
-
-    const duplicates = findDuplicates(playersText);
-    if (duplicates.length > 0) {
-      const duplicateDetails = duplicates
-        .map(([_, names]) => names.join(', '))
-        .join(', ');
-      errors.push(`🔄 Duplicate names: ${duplicateDetails}`);
-    }
-
-    return errors;
-  }, []);
-
-  // Enhanced generate schedule with loading state
-  const generateSchedule = useCallback(async () => {
+  const generateSchedule = async () => {
     setIsGenerating(true);
     setError('');
-    setFairnessStats(null); // Reset fairness stats
 
     try {
-      const validationErrors = validatePlayers(players);
+      const validationErrors = validatePlayers(presentNames);
       if (validationErrors.length > 0) {
         setError(validationErrors.join('\n'));
         return;
       }
 
-      // Simulate processing delay for better UX
+      // Let the spinner paint before the scheduler blocks the page
       await new Promise(resolve => setTimeout(resolve, 500));
 
       const manager = new BadmintonManager(maxCourts, maxRounds);
-      manager.loadPlayers(players, findDuplicates);
-      const output = manager.generateSchedule();
-      const fairnessData = manager.calculateFairnessStats();
+      manager.loadPlayers(presentNames.join('\n'), findDuplicates);
+      manager.generateSchedule();
 
-      setSchedule(output);
-      setGamesOnly(manager.gamesOnlySchedule);
-      setFairnessStats(fairnessData);
+      setResult({
+        gamesOnly: manager.gamesOnlySchedule,
+        fairnessStats: manager.calculateFairnessStats(),
+        inputKey,
+      });
       setActiveTab('games');
     } catch (error) {
       setError(`❌ ${error.message}`);
-      setSchedule('');
-      setGamesOnly('');
+      setResult(null);
     } finally {
       setIsGenerating(false);
     }
-  }, [players, maxCourts, maxRounds, validatePlayers]);
+  };
 
   // Clear players functionality
   const clearPlayers = useCallback(() => {
@@ -385,8 +376,9 @@ const BadmintonScheduler = () => {
   const onConfirmClear = useCallback(() => {
     setConfirmClearOpen(false);
     setPlayers('');
-    setSchedule('');
-    setGamesOnly('');
+    setAbsent([]);
+    setResult(null);
+    setPlayersView('edit');
     setError('');
     setToast({ message: 'Players cleared', type: 'success' });
   }, []);
@@ -468,75 +460,66 @@ const BadmintonScheduler = () => {
   }, [players, fileHandle]);
 
   // Import players functionality - Mobile compatible
-  const importPlayers = useCallback(
-    event => {
-      const file = event.target.files[0];
-      if (file) {
-        // More lenient file type checking for mobile
-        const isTextFile =
-          file.type === 'text/plain' ||
-          file.name.endsWith('.txt') ||
-          file.type === '' || // Some mobile browsers don't set type
-          file.type === 'application/octet-stream'; // Some mobile browsers use this for .txt
+  const importPlayers = useCallback(event => {
+    const file = event.target.files[0];
+    if (file) {
+      // More lenient file type checking for mobile
+      const isTextFile =
+        file.type === 'text/plain' ||
+        file.name.endsWith('.txt') ||
+        file.type === '' || // Some mobile browsers don't set type
+        file.type === 'application/octet-stream'; // Some mobile browsers use this for .txt
 
-        if (!isTextFile) {
-          setToast({ message: 'Please select a .txt file', type: 'error' });
-          event.target.value = '';
-          return;
-        }
-
-        try {
-          const reader = new FileReader();
-          reader.onload = e => {
-            const content = e.target.result;
-            if (typeof content === 'string') {
-              setPlayers(content);
-
-              // Trigger validation after importing
-              const errors = validatePlayers(content);
-              setError(errors.join('\n'));
-              setToast({
-                message: 'Players imported successfully',
-                type: 'success',
-              });
-            } else {
-              setToast({ message: 'Invalid file content', type: 'error' });
-            }
-            event.target.value = ''; // Reset file input
-          };
-          reader.onerror = () => {
-            setToast({ message: 'Error reading file', type: 'error' });
-            event.target.value = '';
-          };
-          reader.readAsText(file);
-        } catch (error) {
-          setToast({
-            message: 'Import failed: ' + error.message,
-            type: 'error',
-          });
-          event.target.value = '';
-        }
+      if (!isTextFile) {
+        setToast({ message: 'Please select a .txt file', type: 'error' });
+        event.target.value = '';
+        return;
       }
-    },
-    [validatePlayers]
-  );
-  const handlePlayersChange = useCallback(
-    e => {
-      const newValue = e.target.value;
-      setPlayers(newValue);
 
-      const errors = validatePlayers(newValue);
-      setError(errors.join('\n'));
-    },
-    [validatePlayers]
-  );
+      try {
+        const reader = new FileReader();
+        reader.onload = e => {
+          const content = e.target.result;
+          if (typeof content === 'string') {
+            setPlayers(content);
+            setError('');
+            setPlayersView('here');
+            // A later Save must not overwrite the previously saved file
+            setFileHandle(null);
+            setToast({
+              message: 'Players imported successfully',
+              type: 'success',
+            });
+          } else {
+            setToast({ message: 'Invalid file content', type: 'error' });
+          }
+          event.target.value = ''; // Reset file input
+        };
+        reader.onerror = () => {
+          setToast({ message: 'Error reading file', type: 'error' });
+          event.target.value = '';
+        };
+        reader.readAsText(file);
+      } catch (error) {
+        setToast({
+          message: 'Import failed: ' + error.message,
+          type: 'error',
+        });
+        event.target.value = '';
+      }
+    }
+  }, []);
+  const handlePlayersChange = e => {
+    setPlayers(e.target.value);
+    setError('');
+  };
   return (
     <div className="min-h-screen bg-gradient-to-br from-blue-50 to-indigo-100 p-1 sm:p-4">
       {/* Maximized Player Input Area */}
       <div className="rounded bg-white p-2 shadow-sm sm:p-3">
         <div className="mb-2 flex items-center justify-between">
           <h3 className="text-lg font-bold text-gray-900 sm:text-base sm:font-semibold">
-            👥 Players ({playerStats.playerCount})
+            👥 Players ({clubNames.length})
           </h3>
           <div className="flex space-x-3">
             <button
@@ -565,27 +548,102 @@ const BadmintonScheduler = () => {
           </div>
         </div>
 
-        {/* Maximized textarea for mobile - much taller with bigger font */}
-        <textarea
-          rows={18}
-          className="w-full resize-none rounded border border-gray-300 px-4 py-4 text-xl leading-snug sm:px-3 sm:py-3 sm:text-sm"
-          value={players}
-          onChange={handlePlayersChange}
-          placeholder="Enter player names, one per line..."
-          style={{ minHeight: '380px', fontSize: '24px', lineHeight: '1.3' }}
-        />
+        <div className="mb-2 flex border-b border-gray-200">
+          {[
+            ['here', "✅ Who's here"],
+            ['edit', '✏️ Edit list'],
+          ].map(([view, label]) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={playersView === view}
+              onClick={() => setPlayersView(view)}
+              className={`flex-1 px-2 py-2 text-lg font-medium sm:text-base ${
+                playersView === view
+                  ? 'border-b-2 border-blue-500 text-blue-600'
+                  : 'text-gray-500'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
 
-        {playerStats.playerCount > 0 && (
-          <div className="mt-1 flex justify-between text-lg font-bold text-gray-700 sm:text-base sm:font-semibold sm:text-gray-500">
-            <span>{playerStats.playerCount} players</span>
-            <span>{playerStats.restingPerRound} resting per round</span>
+        {playersView === 'edit' ? (
+          <textarea
+            rows={18}
+            aria-label="Club players, one per line"
+            className="w-full resize-none rounded border border-gray-300 px-4 py-4 text-xl leading-snug sm:px-3 sm:py-3 sm:text-sm"
+            value={players}
+            onChange={handlePlayersChange}
+            placeholder="Enter player names, one per line..."
+            style={{ minHeight: '380px', fontSize: '24px', lineHeight: '1.3' }}
+          />
+        ) : clubNames.length === 0 ? (
+          <p className="py-8 text-center text-lg text-gray-500 sm:text-base">
+            Add your club's players in Edit list first.
+          </p>
+        ) : (
+          <>
+            <div className="mb-2 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setAbsent([])}
+                className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Tick all
+              </button>
+              <button
+                type="button"
+                onClick={() => setAbsent(clubNames.map(nameKey))}
+                className="rounded-lg border-2 border-gray-300 bg-white px-3 py-2 text-base font-medium text-gray-700 hover:bg-gray-50"
+              >
+                Untick all
+              </button>
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {clubNames.map((name, index) => {
+                const isHere = !absent.includes(nameKey(name));
+                return (
+                  <label
+                    key={`${index}-${name}`}
+                    className={`flex min-w-0 cursor-pointer items-center gap-3 rounded-lg border-2 px-3 py-3 text-lg font-semibold sm:py-2 sm:text-base ${
+                      isHere
+                        ? 'border-blue-300 bg-blue-50 text-gray-900'
+                        : 'border-gray-200 bg-white text-gray-500'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-5 w-5 shrink-0"
+                      checked={isHere}
+                      onChange={() =>
+                        setAbsent(prev => toggleAbsent(prev, name))
+                      }
+                    />
+                    <span className="min-w-0 break-words">{name}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </>
+        )}
+
+        {clubNames.length > 0 && (
+          <div className="mt-2 flex justify-between text-lg font-bold text-gray-700 sm:text-base sm:font-semibold sm:text-gray-500">
+            <span>
+              {presentNames.length} of {clubNames.length} here
+            </span>
+            <span>
+              {countResting(presentNames.length, maxCourts)} resting per round
+            </span>
           </div>
         )}
       </div>
 
       {/* Ultra-Compact Settings */}
       <div className="mt-4 rounded-lg border-2 border-gray-200 bg-white p-3 shadow-lg sm:mt-5 sm:p-4">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex space-x-4">
             <div>
               <label className="mb-2 block text-lg font-bold text-gray-800 sm:text-base sm:font-medium sm:text-gray-700">
@@ -620,14 +678,14 @@ const BadmintonScheduler = () => {
               </select>
             </div>
           </div>
-          <div className="ml-4 max-w-xs rounded-lg border border-blue-200 bg-blue-50 p-3 sm:max-w-sm">
+          <div className="rounded-lg border border-blue-200 bg-blue-50 p-3 sm:max-w-sm">
             <div className="flex items-start space-x-2">
               <span className="text-lg sm:text-base">💡</span>
               <div className="text-lg text-blue-800 sm:text-sm">
                 <p>
-                  Tap <strong>Save</strong> to download{' '}
-                  <code>player_list.txt</code>. Next time, use{' '}
-                  <strong>Import</strong> to load that file.
+                  Your list and schedule are remembered on this device. Use{' '}
+                  <strong>Save</strong> and <strong>Import</strong> for a backup
+                  or to move the list to another phone.
                 </p>
               </div>
             </div>
@@ -636,10 +694,12 @@ const BadmintonScheduler = () => {
       </div>
 
       {/* Error Display */}
-      {error && (
+      {(error || validationError) && (
         <div className="mt-2 rounded border border-red-200 bg-red-50 p-2">
           <div className="text-lg text-red-700 sm:text-base">
-            <pre className="whitespace-pre-wrap">{error}</pre>
+            <pre className="whitespace-pre-wrap">
+              {error || validationError}
+            </pre>
           </div>
         </div>
       )}
@@ -648,7 +708,7 @@ const BadmintonScheduler = () => {
       <button
         type="button"
         onClick={generateSchedule}
-        disabled={isGenerating || error.length > 0}
+        disabled={isGenerating || validationError.length > 0}
         className="mt-6 flex w-full items-center justify-center space-x-2 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 px-6 py-4 text-lg font-bold text-white shadow-lg disabled:from-gray-400 disabled:to-gray-500 sm:py-4 sm:text-base"
       >
         {isGenerating ? (
@@ -662,7 +722,7 @@ const BadmintonScheduler = () => {
       </button>
 
       {/* Compact Schedule Display */}
-      {(schedule || gamesOnly) && (
+      {gamesOnly && (
         <div className="mt-2 rounded bg-white shadow-sm">
           {/* Minimal Tabs */}
           <div className="border-b border-gray-200">
@@ -691,13 +751,19 @@ const BadmintonScheduler = () => {
           </div>
 
           <div className="p-2 sm:p-3">
+            {isOutOfDate && (
+              <p className="mb-3 rounded border border-yellow-300 bg-yellow-50 p-2 text-base text-yellow-800">
+                Players, courts or rounds have changed since this schedule was
+                made. Generate again to update it.
+              </p>
+            )}
             {activeTab === 'games' && gamesOnly && (
               <div>
-                <div className="mb-2 flex items-center justify-between">
+                <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                   <h3 className="text-xl font-bold text-gray-900 sm:text-lg sm:font-semibold">
                     Tournament Schedule
                   </h3>
-                  <div className="mb-4 flex space-x-4">
+                  <div className="mb-4 flex flex-wrap gap-3">
                     <div className="relative">
                       <button
                         onClick={handleCopyToClipboard}
@@ -712,12 +778,23 @@ const BadmintonScheduler = () => {
                         </div>
                       )}
                     </div>
+                    <a
+                      href={whatsAppUrl(gamesOnly)}
+                      aria-label="Share on WhatsApp"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center rounded-lg border-2 border-green-700 bg-green-700 px-5 py-3 text-lg font-bold text-white shadow-sm hover:bg-green-800 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
+                    >
+                      <WhatsAppIcon className="h-7 w-7 sm:h-5 sm:w-5" />
+                      <span className="hidden sm:inline">WhatsApp</span>
+                    </a>
                     <button
                       onClick={printGamesOnly}
-                      className="flex items-center space-x-2 rounded-lg border-2 border-blue-300 bg-blue-600 px-5 py-3 text-lg font-bold text-white shadow-sm hover:border-blue-400 hover:bg-blue-700 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
+                      aria-label="Print"
+                      className="flex items-center rounded-lg border-2 border-blue-300 bg-blue-600 px-5 py-3 text-lg font-bold text-white shadow-sm hover:border-blue-400 hover:bg-blue-700 sm:space-x-2 sm:px-3 sm:py-2 sm:text-base sm:font-medium"
                     >
                       <span>🖨️</span>
-                      <span>Print</span>
+                      <span className="hidden sm:inline">Print</span>
                     </button>
                   </div>
                 </div>
@@ -869,18 +946,6 @@ const BadmintonScheduler = () => {
                   )}
               </div>
             )}
-
-            {!schedule && !gamesOnly && activeTab !== 'statistics' && (
-              <div className="py-6 text-center">
-                <div className="mb-1 text-2xl">🏸</div>
-                <h3 className="mb-1 text-lg font-bold text-gray-900 sm:text-base sm:font-medium">
-                  No Schedule Yet
-                </h3>
-                <p className="text-lg text-gray-500 sm:text-base">
-                  Add players and generate your tournament.
-                </p>
-              </div>
-            )}
           </div>
         </div>
       )}
@@ -892,7 +957,7 @@ const BadmintonScheduler = () => {
       <ConfirmDialog
         open={confirmClearOpen}
         title="Clear players"
-        message="Are you sure you want to clear all players? This action cannot be undone."
+        message="This removes your whole club list and the current schedule from this device. It cannot be undone."
         onCancel={() => setConfirmClearOpen(false)}
         onConfirm={onConfirmClear}
       />
